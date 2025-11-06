@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trò Chơi Ôn Tập Toán 8</title>
+    <!-- Tải Tailwind CSS cho giao diện đẹp và responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tải Tone.js để tạo âm thanh phản hồi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <!-- Tải MathJax cho công thức toán học -->
+    <script>
+        // Cấu hình MathJax để xử lý các công thức LaTeX inline ($...$) và display ($$...$$)
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEnvironments: true,
+                processRefs: true
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Nền nhẹ nhàng */
+        }
+        .container-quiz {
+            max-width: 900px;
+            min-height: 100vh;
+        }
+        .question-card {
+            background-color: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 0px 10px -5px rgba(0, 0, 0, 0.04);
+            transition: transform 0.3s ease;
+        }
+        .option-button {
+            transition: all 0.2s ease;
+            transform: scale(1);
+            background-color: #e5e7eb;
+            color: #1f2937;
+            border: 2px solid transparent;
+            font-weight: 600;
+            /* Đảm bảo công thức toán không bị tràn */
+            text-align: left;
+            word-break: break-word; 
+        }
+        .option-button:hover:not([disabled]) {
+            transform: scale(1.01);
+            background-color: #d1d5db;
+        }
+        .option-button.correct {
+            background-color: #10b981; /* Xanh lá cây */
+            color: white;
+            border-color: #059669;
+        }
+        .option-button.incorrect {
+            background-color: #ef4444; /* Đỏ */
+            color: white;
+            border-color: #dc2626;
+        }
+        .option-button:disabled {
+            cursor: not-allowed;
+            opacity: 0.95;
+        }
+        .progress-bar {
+            height: 10px;
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background-color: #3b82f6; /* Xanh dương */
+            transition: width 0.3s ease-in-out;
+        }
+        /* Style cho công thức toán học hiển thị bằng MathJax */
+        .MathJax {
+            /* Đảm bảo font chữ toán học không bị lẫn với font chữ thường */
+            font-size: 1.1em; 
+        }
+
+        /* Đảm bảo công thức trong câu hỏi lớn hơn */
+        #q-card p.text-xl {
+            font-size: 1.15em;
+        }
+
+        /* Style cho bảng dữ liệu */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+        .data-table th, .data-table td {
+            border: 1px solid #e5e7eb;
+            padding: 10px;
+            text-align: center;
+        }
+        .data-table th {
+            background-color: #f3f4f6;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+
+    <div id="quiz-container" class="container-quiz mx-auto p-4 md:p-8">
+        <!-- Nội dung sẽ được render bằng JavaScript -->
+    </div>
+
+    <script>
+        // --- CẤU HÌNH ÂM THANH SỬ DỤNG TONE.JS ---
+        let correctSynth, incorrectSynth;
+        
+        async function initializeAudio() {
+            try {
+                // Đảm bảo Tone.js được khởi tạo trên hành động của người dùng
+                await Tone.start();
+
+                // Âm thanh cho câu trả lời đúng (tone vui vẻ)
+                correctSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.3 }
+                }).toDestination();
+                
+                // Âm thanh cho câu trả lời sai (tone báo lỗi)
+                incorrectSynth = new Tone.NoiseSynth({
+                    noise: { type: "pink" },
+                    envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.2 }
+                }).toDestination();
+
+            } catch (error) {
+                console.error("Lỗi khởi tạo âm thanh:", error);
+                correctSynth = null;
+                incorrectSynth = null;
+            }
+        }
+
+        // Khởi tạo âm thanh khi người dùng tương tác lần đầu
+        document.addEventListener('click', initializeAudio, { once: true });
+
+
+        function playCorrectSound() {
+            if (correctSynth) {
+                correctSynth.triggerAttackRelease(["C5", "E5", "G5"], "8n");
+            }
+        }
+
+        function playIncorrectSound() {
+            if (incorrectSynth) {
+                incorrectSynth.triggerAttackRelease("16n");
+            }
+        }
+
+        // --- DỮ LIỆU CÁC BẢNG (HTML) ---
+
+        const table27HTML = `
+            <table class="data-table text-sm">
+                <thead>
+                    <tr>
+                        <th class="w-1/12"></th>
+                        <th class="w-3/12">Xếp loại học tập</th>
+                        <th class="w-2/12">Tốt</th>
+                        <th class="w-2/12">Khá</th>
+                        <th class="w-2/12">Đạt</th>
+                        <th class="w-2/12">Chưa đạt</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1</td>
+                        <td>Xếp loại học tập</td>
+                        <td>Tốt</td>
+                        <td>Khá</td>
+                        <td>Đạt</td>
+                        <td>Chưa đạt</td>
+                    </tr>
+                    <tr>
+                        <td>2</td>
+                        <td>Số học sinh</td>
+                        <td>10</td>
+                        <td>15</td>
+                        <td>10</td>
+                        <td>5</td>
+                    </tr>
+                    <tr>
+                        <td>3</td>
+                        <td>Tỉ lệ phần trăm</td>
+                        <td>25%</td>
+                        <td>38%</td>
+                        <td>25%</td>
+                        <td>12%</td>
+                    </tr>
+                </tbody>
+            </table>
+        `;
+
+        const table29HTML = `
+            <table class="data-table text-sm">
+                <thead>
+                    <tr>
+                        <th>Thứ ngày</th>
+                        <th>Hai</th>
+                        <th>Ba</th>
+                        <th>Tư</th>
+                        <th>Năm</th>
+                        <th>Sáu</th>
+                        <th>Bảy</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Nhiệt độ ($^{\\circ}\\text{C}$)</td>
+                        <td>38</td>
+                        <td>37,5</td>
+                        <td>36</td>
+                        <td>36,5</td>
+                        <td>38,5</td>
+                        <td>36</td>
+                    </tr>
+                </tbody>
+            </table>
+        `;
+
+
+        // --- DỮ LIỆU 30 CÂU HỎI (ĐÃ CHÈN dataTableHTML) ---
+        const allQuestions = [
+            // Đã sửa: Chỉ bọc công thức
+            { question: "Đâu là đơn thức đã được thu gọn?", options: ["$4xy$", "$-4x^2y \\cdot y$", "$-3xyzx$", "$3zxy \\cdot y$"], correctIndex: 0, rationale: "Đơn thức thu gọn là đơn thức chỉ chứa một số và mỗi biến chỉ xuất hiện một lần với số mũ nhất định.", dataTableHTML: null },
+            { question: "Trong các biểu thức đại số sau, biểu thức đại số nào <strong>không phải</strong> đơn thức?", options: ["$2$", "$x$", "$x^3y$", "$5x + 9$"], correctIndex: 3, rationale: "Đơn thức là biểu thức chỉ gồm một số, một biến, hoặc tích của các số và biến. $5x + 9$ là đa thức.", dataTableHTML: null },
+            { question: "Hệ số của đơn thức $-5x^2y^2z^2$ là:", options: ["$5$", "$-5$", "$1$", "$-1$"], correctIndex: 1, rationale: "Hệ số của đơn thức là phần số đứng trước phần biến.", dataTableHTML: null },
+            { question: "Phần biến của đa thức $-2xyz^2$ là:", options: ["$xyz$", "$xyz^2$", "$-xyz^2$", "$-2xyz^2$"], correctIndex: 1, rationale: "Phần biến của đơn thức là phần bao gồm các biến và số mũ của chúng.", dataTableHTML: null },
+            { question: "Bậc của đơn thức $4xy$ là", options: ["$1$", "$2$", "$3$", "$4$"], correctIndex: 1, rationale: "Bậc của đơn thức là tổng số mũ của tất cả các biến trong đơn thức đó ($1+1=2$)." , dataTableHTML: null},
+            { question: "Chia đa thức $(3x^5y^2 + 4x^3y^2 - 8x^2y^2)$ cho đơn thức $2x^2y^2$ ta được kết quả là:", options: ["$\\frac{3}{2}x^3 + 2x$", "$\\frac{3}{2}x^3 + 2x - 4$", "$x^3 + 2x - 4$", "$\\frac{3}{2}x^3y + 2xy - 4$"], correctIndex: 1, rationale: "Thực hiện phép chia mỗi hạng tử: $\\frac{3x^5y^2}{2x^2y^2} + \\frac{4x^3y^2}{2x^2y^2} - \\frac{8x^2y^2}{2x^2y^2} = \\frac{3}{2}x^3 + 2x - 4$.", dataTableHTML: null },
+            { question: "Kết quả của phép tính $x^2(x-2y +3xy)$ bằng", options: ["$x^3 - 2x^2y + 3x^3y$", "$x^3 - 2y + 3xy$", "$x^3 + 3x^3y$", "$x^3 - 2xy^2 + 3x^3y$"], correctIndex: 0, rationale: "Áp dụng quy tắc phân phối: $x^2 \\cdot x - x^2 \\cdot 2y + x^2 \\cdot 3xy = x^3 - 2x^2y + 3x^3y$.", dataTableHTML: null },
+            { question: "Kết quả của $(3x^5y^2 + 4x^3y^2 - 8x^2y^2) + (x^5y^2 + 2x^2y^2)$ là:", options: ["$4x^5y^2 + 4x^3y^2 - 10x^2y^2$", "$4x^5y^2 + 4x^3y^2 - 6x^2y^2$", "$3x^5y^2 + 4x^3y^2 - 10x^2y^2$", "$3x^5y^2 + 4x^3y^2 - 6x^2y^2$"], correctIndex: 1, rationale: "Cộng các hạng tử đồng dạng: $(3+1)x^5y^2 + 4x^3y^2 + (-8+2)x^2y^2 = 4x^5y^2 + 4x^3y^2 - 6x^2y^2$.", dataTableHTML: null },
+            { question: "Kết quả của phép nhân $(3x^5y^2 + 4x^3y^3 - 8x^2y^2) \\cdot 2xy^2$ là:", options: ["$6x^6y^4 + 8x^4y^5 - 16x^3y^4$", "$6x^6y^4 + 8x^4y^5 + 16x^3y^4$", "$6x^6y^4 + 8x^5y^5 - 16x^3y^3$", "$6x^5y^4 + 8x^4y^4 - 16x^3y^4$"], correctIndex: 0, rationale: "Nhân đơn thức với đa thức: $3x^5y^2 \\cdot 2xy^2 = 6x^6y^4$, $4x^3y^3 \\cdot 2xy^2 = 8x^4y^5$, $-8x^2y^2 \\cdot 2xy^2 = -16x^3y^4$.", dataTableHTML: null },
+            { question: "Kết quả của phép cộng $(3x^5y^2 + 4x^3y^2 - 8x^2y^2) + (x^5y^2 - 2x^2y^2)$ là:", options: ["$4x^5y^2+4x^3y^2-10x^2y^2$", "$4x^5y^2+4x^3y^2-6x^2y^2$", "$3x^5y^2+4x^3y^2-10x^2y^2$", "$3x^5y^2+4x^3y^2-6x^2y^2$"], correctIndex: 0, rationale: "Cộng các hạng tử đồng dạng: $(3+1)x^5y^2 + 4x^3y^2 + (-8-2)x^2y^2 = 4x^5y^2 + 4x^3y^2 - 10x^2y^2$.", dataTableHTML: null },
+            { question: "Kết quả của phép tính $12x^2y^3z : 3xyz$ là", options: ["$4xyz$", "$4xy^2z$", "$4xy^2$", "$12xy^2$"], correctIndex: 2, rationale: "Thực hiện phép chia: $\\frac{12}{3} \\cdot \\frac{x^2}{x} \\cdot \\frac{y^3}{y} \\cdot \\frac{z}{z} = 4xy^2$.", dataTableHTML: null },
+            { question: "Kết quả khai triển hằng đẳng thức $(a - b)^2$ là:", options: ["$a^2 + b^2$", "$a^2 + 2ab + b^2$", "$a^2 - 2ab + b^2$", "$a^2 - b^2$"], correctIndex: 2, rationale: "Hằng đẳng thức Bình phương của một hiệu là $(A-B)^2 = A^2 - 2AB + B^2$.", dataTableHTML: null },
+            { question: "Kết quả khai triển hằng đẳng thức $(a+b)^2$ là:", options: ["$a^2 + b^2$", "$a^2 + 2ab + b^2$", "$a^2 - 2ab + b^2$", "$a^2 - b^2$"], correctIndex: 1, rationale: "Hằng đẳng thức Bình phương của một tổng là $(A+B)^2 = A^2 + 2AB + B^2$.", dataTableHTML: null },
+            { question: "Kết quả khai triển hằng đẳng thức $a^2 - b^2$ là:", options: ["$(a + b) : (a - b)$", "$(a + b) + (a - b)$", "$(a + b)(a - b)$", "$(a - b)^2$"], correctIndex: 2, rationale: "Hằng đẳng thức Hiệu hai bình phương là $A^2 - B^2 = (A-B)(A+B)$.", dataTableHTML: null },
+            { question: "Kết quả khai triển: $a^3 + b^3$ là:", options: ["$(a+b)(a^2 - 2ab + b^2)$", "$(a-b)(a^2 + 2ab + b^2)$", "$(a+b)(a^2 - ab + b^2)$", "$(a-b)(a^2 + ab + b^2)$"], correctIndex: 2, rationale: "Hằng đẳng thức Tổng hai lập phương là $A^3 + B^3 = (A+B)(A^2 - AB + B^2)$.", dataTableHTML: null },
+            { question: "Kết quả của phép tính $(y+2)^2$ là", options: ["$y^2-4y+2$", "$y^2-2y+4$", "$y^2+4y+4$", "$y^2-4$"], correctIndex: 2, rationale: "Áp dụng $(A+B)^2 = A^2 + 2AB + B^2$, ta có $(y+2)^2 = y^2 + 2(y)(2) + 2^2 = y^2 + 4y + 4$.", dataTableHTML: null },
+            { question: "Hình chóp tam giác đều có mặt bên là hình gì?", options: ["tam giác cân.", "tam giác đều.", "tam giác vuông.", "tam giác vuông cân."], correctIndex: 0, rationale: "Mặt bên của hình chóp tam giác đều là tam giác cân, có hai cạnh bên bằng nhau.", dataTableHTML: null },
+            { question: "Hình chóp tứ giác đều có tất cả bao nhiêu mặt?", options: ["$3$", "$4$", "$5$", "$6$"], correctIndex: 2, rationale: "Hình chóp tứ giác đều có 1 mặt đáy (hình vuông) và 4 mặt bên (tam giác cân), tổng cộng là $1+4=5$ mặt.", dataTableHTML: null },
+            { question: "Cho hình chóp tứ giác đều. Chọn khẳng định <strong>sai</strong>", options: ["Đáy là hình vuông", "Có $5$ mặt bên", "Có tất cả $8$ cạnh", "Số mặt của hình chóp là $5$"], correctIndex: 1, rationale: "Hình chóp tứ giác đều chỉ có $4$ mặt bên (vì đáy là tứ giác).", dataTableHTML: null },
+            { question: "Hình chóp tam giác đều có tất cả bao nhiêu mặt?", options: ["$3$", "$4$", "$5$", "$6$"], correctIndex: 1, rationale: "Hình chóp tam giác đều có $1$ mặt đáy (tam giác đều) và $3$ mặt bên (tam giác cân), tổng cộng là $1+3=4$ mặt.", dataTableHTML: null },
+            { question: "Tam giác $ABC$ vuông tại $B$. Theo định lí Pythagore ta có:", options: ["$BC^2 = AB^2+AC^2$", "$AB^2 = CA^2+CB^2$", "$AC^2 = BA^2+BC^2$", "$AB^2+AC^2+BC^2 = 0$"], correctIndex: 2, rationale: "Trong tam giác vuông, bình phương cạnh huyền bằng tổng bình phương hai cạnh góc vuông. $AC$ là cạnh huyền.", dataTableHTML: null },
+            { question: "Tam giác $ABC$ vuông tại $C$. Theo định lí Pythagore ta có:", options: ["$BC^2 = AB^2+AC^2$", "$AB^2 = CA^2+CB^2$", "$AC^2 = BA^2+BC^2$", "$AB^2+AC^2+BC^2 = 0$"], correctIndex: 1, rationale: "Trong tam giác vuông, bình phương cạnh huyền bằng tổng bình phương hai cạnh góc vuông. $AB$ là cạnh huyền.", dataTableHTML: null },
+            { question: "Tam giác $ABC$ vuông tại $C$, $BC= 5\\text{ cm}$, $AC = 12\\text{ cm}$ thì $AB$ bằng", options: ["$7\\text{ cm}$", "$13\\text{ cm}$", "$\\sqrt{119}\\text{ cm}$", "$14\\text{ cm}$"], correctIndex: 1, rationale: "Áp dụng định lý Pythagore: $AB^2 = BC^2 + AC^2 = 5^2 + 12^2 = 25 + 144 = 169$. Vậy $AB = \\sqrt{169} = 13\\text{ cm}$.", dataTableHTML: null },
+            { question: "Tam giác $ABC$ vuông tại $A$, biết $AB = 6\\text{ cm}$, $AC = 8\\text{ cm}$. Khi đó $BC$ bằng", options: ["$10\\text{ cm}$", "$14\\text{ cm}$", "$48\\text{ cm}$", "$100\\text{ cm}$"], correctIndex: 0, rationale: "Áp dụng định lý Pythagore: $BC^2 = AB^2 + AC^2 = 6^2 + 8^2 = 36 + 64 = 100$. Vậy $BC = \\sqrt{100} = 10\\text{ cm}$.", dataTableHTML: null },
+            { question: "Tam giác $ABC$ vuông tại $A$, biết $AB = 3\\text{ cm}$, $AC = 4\\text{ cm}$. Khi đó $BC$ bằng", options: ["$7\\text{ cm}$", "$12\\text{ cm}$", "$5\\text{ cm}$", "$25\\text{ cm}$"], correctIndex: 2, rationale: "Áp dụng định lý Pythagore: $BC^2 = AB^2 + AC^2 = 3^2 + 4^2 = 9 + 16 = 25$. Vậy $BC = \\sqrt{25} = 5\\text{ cm}$.", dataTableHTML: null },
+            { question: "Dữ liệu định tính trong các dữ liệu sau là", options: ["Số học sinh giỏi của lớp 8A", "Chiều cao của một học sinh", "Mức độ hài lòng của các bạn tổ viên", "Điểm thi môn toán"], correctIndex: 2, rationale: "Dữ liệu định tính thể hiện qua tính chất hoặc sự phân loại (ví dụ: Tốt, Khá, Đạt). Các đáp án khác là dữ liệu định lượng.", dataTableHTML: null },
+            // CÂU HỎI 27: CHÈN BẢNG THỐNG KÊ XẾP LOẠI HỌC TẬP
+            { 
+                question: "Cho bảng thống kê xếp loại học tập của học sinh lớp 8/1. Dữ liệu ở dòng nào thuộc loại dữ liệu định tính và có thể so sánh?", 
+                options: ["$2$ (Số học sinh)", "$3$ (Tỉ lệ phần trăm)", "$2$ và $3$", "$1$ (Xếp loại học tập)"], 
+                correctIndex: 3, 
+                rationale: "Dòng <strong>1</strong> chứa các xếp loại như 'Tốt', 'Khá', 'Đạt', là dữ liệu định tính có thứ bậc (so sánh hơn kém).", 
+                dataTableHTML: table27HTML 
+            },
+            { question: "Phương pháp nào là phù hợp để thống kê dữ liệu về số huy chương của một đoàn thể thao trong một kỳ Olympic ?", options: ["Làm thí nghiệm", "Thu thập từ nguồn có sẵn như sách, báo, internet", "Phỏng vấn", "Quan sát trực tiếp."], correctIndex: 1, rationale: "Số huy chương là dữ liệu đã có sẵn và được công bố rộng rãi trên các phương tiện truyền thông chính thức.", dataTableHTML: null },
+            // CÂU HỎI 29: CHÈN BẢNG THÂN NHIỆT
+            { 
+                question: "Thân nhiệt ($^{\\circ}\\text{C}$) của bạn An trong cùng khung giờ 7h sáng các ngày trong tuần được ghi lại trong bảng sau. Bạn An đã thu được dữ liệu trên bằng cách nào?", 
+                options: ["Xem tivi", "Ghi chép số liệu thống kê hằng ngày", "Lập bảng hỏi", "Thu thập từ các nguồn có sẵn như: sách, báo, web"], 
+                correctIndex: 1, 
+                rationale: "Việc ghi lại thân nhiệt của bản thân vào các khung giờ cố định là hành động <strong>ghi chép số liệu cá nhân hằng ngày</strong>.", 
+                dataTableHTML: table29HTML 
+            },
+            { question: "Trong các dữ liệu về con vật sống dưới nước (Cá voi, Hải Cẩu, Mèo, Cá Ngựa), dữ liệu chưa hợp lí là:", options: ["Cá voi", "Hải cẩu", "Mèo", "Cá ngựa"], correctIndex: 2, rationale: "Cá voi, Hải Cẩu, và Cá Ngựa sống dưới nước, trong khi <strong>Mèo</strong> là loài vật sống trên cạn.", dataTableHTML: null }
+        ];
+
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let answered = false;
+
+        // --- HÀM XÁO TRỘN MẢNG ---
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // --- KHỞI TẠO GAME ---
+        function startGame() {
+            // 1. Sao chép và xáo trộn mảng câu hỏi
+            questions = [...allQuestions];
+            shuffleArray(questions);
+            
+            // 2. Thiết lập trạng thái ban đầu
+            currentQuestionIndex = 0;
+            score = 0;
+            answered = false;
+
+            // 3. Render giao diện bắt đầu
+            renderStartScreen();
+        }
+        
+        // --- RENDER GIAO DIỆN BẮT ĐẦU ---
+        function renderStartScreen() {
+            const container = document.getElementById('quiz-container');
+            container.innerHTML = `
+                <div class="question-card p-8 rounded-xl text-center bg-white shadow-2xl">
+                    <h1 class="text-3xl font-extrabold text-gray-800 mb-4">🎉 Trò Chơi Ôn Tập Toán 8 🎉</h1>
+                    <p class="text-lg text-gray-600 mb-8">Bạn đã sẵn sàng để kiểm tra kiến thức của mình chưa?</p>
+                    <p class="text-xl font-semibold text-blue-600 mb-8">${questions.length} Câu hỏi - Chinh phục ngay!</p>
+                    <button id="start-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-lg transform transition duration-200 hover:scale-105">
+                        BẮT ĐẦU
+                    </button>
+                    <p class="text-sm text-gray-400 mt-6">Công thức toán học hiển thị chuẩn xác nhờ MathJax.</p>
+                </div>
+            `;
+            document.getElementById('start-button').addEventListener('click', () => {
+                renderQuestion();
+            });
+        }
+
+        // --- RENDER CÂU HỎI HIỆN TẠI ---
+        function renderQuestion() {
+            const container = document.getElementById('quiz-container');
+            if (currentQuestionIndex >= questions.length) {
+                renderResultScreen();
+                return;
+            }
+
+            const currentQuestion = questions[currentQuestionIndex];
+            const totalQuestions = questions.length;
+
+            const progress = (currentQuestionIndex / totalQuestions) * 100;
+
+            // Xáo trộn thứ tự các đáp án
+            const shuffledOptions = currentQuestion.options.map((text, index) => ({ text, originalIndex: index }));
+            shuffleArray(shuffledOptions);
+            currentQuestion.shuffledOptions = shuffledOptions; // Lưu lại thứ tự đã xáo trộn
+
+            container.innerHTML = `
+                <div class="progress-bar mb-6">
+                    <div class="progress-fill" style="width: ${progress}%"></div>
+                </div>
+                <div class="flex justify-between items-center mb-6 text-gray-600 font-semibold">
+                    <span>Câu hỏi: ${currentQuestionIndex + 1} / ${totalQuestions}</span>
+                    <span>Điểm: ${score}</span>
+                </div>
+                
+                <div id="q-card" class="question-card p-6 md:p-10 rounded-xl">
+                    
+                    <!-- CHÈN BẢNG DỮ LIỆU NẾU CÓ -->
+                    ${currentQuestion.dataTableHTML ? `<div id="data-table-container" class="mb-6">${currentQuestion.dataTableHTML}</div>` : ''}
+
+                    <div class="mb-8">
+                        <p class="text-xl font-bold text-gray-800 leading-relaxed">${currentQuestion.question}</p>
+                    </div>
+
+                    <div id="options-container" class="space-y-4">
+                        ${currentQuestion.shuffledOptions.map((option, index) => `
+                            <button 
+                                class="option-button w-full text-left py-4 px-6 rounded-lg text-lg hover:shadow-md"
+                                data-original-index="${option.originalIndex}"
+                                data-shuffled-index="${index}"
+                            >
+                                <span class="font-bold mr-3">${String.fromCharCode(65 + index)}.</span> ${option.text}
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    <div id="feedback" class="mt-6 p-4 rounded-lg hidden">
+                        <p id="rationale-text" class="text-sm"></p>
+                    </div>
+                    
+                    <button id="next-button" class="mt-6 w-full bg-gray-400 text-white font-bold py-3 px-6 rounded-lg transition duration-200" disabled>
+                        Câu Tiếp Theo
+                    </button>
+                </div>
+            `;
+
+            // Cập nhật trạng thái
+            answered = false;
+
+            // Gắn sự kiện cho các nút đáp án
+            document.querySelectorAll('.option-button').forEach(button => {
+                button.addEventListener('click', handleAnswer);
+                // Đảm bảo nút không bị disabled khi render
+                button.disabled = false; 
+            });
+
+            // Gắn sự kiện cho nút Tiếp Theo
+            document.getElementById('next-button').addEventListener('click', () => {
+                currentQuestionIndex++;
+                renderQuestion();
+            });
+
+            // Gọi MathJax để render các công thức trong câu hỏi, đáp án và bảng dữ liệu (nếu có)
+            setTimeout(() => {
+                 if (window.MathJax) {
+                     window.MathJax.typesetPromise();
+                 }
+            }, 50);
+        }
+        
+        // --- XỬ LÝ KHI NGƯỜI DÙNG CHỌN ĐÁP ÁN ---
+        function handleAnswer(event) {
+            if (answered) return;
+            answered = true;
+
+            const selectedButton = event.currentTarget;
+            const originalIndex = parseInt(selectedButton.getAttribute('data-original-index'));
+            const shuffledIndex = parseInt(selectedButton.getAttribute('data-shuffled-index'));
+            
+            // Lưu trạng thái trả lời vào câu hỏi hiện tại để xem lại
+            questions[currentQuestionIndex].selectedAnswerOriginalIndex = originalIndex;
+            questions[currentQuestionIndex].selectedAnswerIndex = shuffledIndex; 
+            
+            // Lấy thông tin câu trả lời
+            const correctIndex = questions[currentQuestionIndex].correctIndex;
+            const isCorrect = originalIndex === correctIndex;
+            const rationale = questions[currentQuestionIndex].rationale;
+
+            const feedbackDiv = document.getElementById('feedback');
+            const rationaleText = document.getElementById('rationale-text');
+            const nextButton = document.getElementById('next-button');
+
+            // Vô hiệu hóa tất cả các nút đáp án
+            document.querySelectorAll('.option-button').forEach(btn => btn.disabled = true);
+            
+            // Xử lý đúng/sai
+            if (isCorrect) {
+                score++;
+                selectedButton.classList.add('correct');
+                feedbackDiv.classList.add('bg-green-100', 'text-green-800');
+                rationaleText.innerHTML = `<strong>🎉 Chính xác!</strong> ${rationale}`;
+                playCorrectSound();
+            } else {
+                selectedButton.classList.add('incorrect');
+                feedbackDiv.classList.add('bg-red-100', 'text-red-800');
+                
+                // Tìm vị trí của đáp án đúng trong mảng đã xáo trộn để hiển thị chữ cái đúng
+                const correctShuffledIndex = questions[currentQuestionIndex].shuffledOptions.findIndex(opt => opt.originalIndex === correctIndex);
+                // Sử dụng <strong> cho chữ cái đáp án đúng và từ "Sai rồi"
+                const correctOptionText = questions[currentQuestionIndex].options[correctIndex];
+                rationaleText.innerHTML = `<strong>❌ Sai rồi.</strong> Đáp án đúng là <strong>${String.fromCharCode(65 + correctShuffledIndex)}</strong> (${correctOptionText}). ${rationale}`;
+                playIncorrectSound();
+                
+                // Đánh dấu đáp án đúng
+                const correctButton = document.querySelector(`.option-button[data-original-index="${correctIndex}"]`);
+                if (correctButton) {
+                    correctButton.classList.add('correct');
+                }
+            }
+
+            // Hiện feedback và kích hoạt nút Tiếp Theo
+            feedbackDiv.classList.remove('hidden', 'bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800');
+            feedbackDiv.classList.add(isCorrect ? 'bg-green-100' : 'bg-red-100', isCorrect ? 'text-green-800' : 'text-red-800');
+            
+            nextButton.disabled = false;
+            nextButton.classList.remove('bg-gray-400');
+            nextButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+
+            // Gọi MathJax để render giải thích (nếu có công thức)
+            if (window.MathJax) {
+                window.MathJax.typesetPromise([feedbackDiv]);
+            }
+        }
+
+        // --- RENDER MÀN HÌNH KẾT QUẢ ---
+        function renderResultScreen() {
+            const container = document.getElementById('quiz-container');
+            const total = questions.length;
+            const percentage = ((score / total) * 100).toFixed(1);
+            let resultText, resultColor;
+
+            if (score === total) {
+                resultText = "Xuất sắc! Bạn là một thiên tài Toán học!";
+                resultColor = "text-green-600";
+            } else if (score >= total * 0.7) {
+                resultText = "Rất tốt! Bạn đã nắm vững hầu hết kiến thức.";
+                resultColor = "text-blue-600";
+            } else if (score >= total * 0.5) {
+                resultText = "Khá ổn! Cần ôn tập thêm một chút nữa nhé.";
+                resultColor = "text-yellow-600";
+            } else {
+                resultText = "Cố gắng hơn nữa! Hãy xem lại các kiến thức cơ bản.";
+                resultColor = "text-red-600";
+            }
+
+            container.innerHTML = `
+                <div class="question-card p-8 rounded-xl text-center bg-white shadow-2xl">
+                    <h1 class="text-4xl font-extrabold text-gray-800 mb-4">🏆 Kết Quả Bài Kiểm Tra 🏆</h1>
+                    <p class="text-2xl font-bold ${resultColor} my-6">${resultText}</p>
+                    <p class="text-5xl font-extrabold text-gray-800">${score} / ${total}</p>
+                    <p class="text-xl text-gray-600 mb-8">Đạt ${percentage}%</p>
+                    
+                    <button id="restart-button" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-lg shadow-lg transform transition duration-200 hover:scale-105">
+                        LÀM LẠI
+                    </button>
+                    <button id="review-button" class="ml-4 bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-lg shadow-lg transform transition duration-200 hover:scale-105">
+                        XEM LẠI CÂU HỎI
+                    </button>
+                </div>
+            `;
+            document.getElementById('restart-button').addEventListener('click', startGame);
+            document.getElementById('review-button').addEventListener('click', renderReviewScreen);
+        }
+
+        // --- RENDER MÀN HÌNH XEM LẠI ---
+        function renderReviewScreen() {
+            const container = document.getElementById('quiz-container');
+            let reviewHTML = `
+                <h1 class="text-3xl font-extrabold text-gray-800 mb-6 text-center">📝 Xem Lại Bài Làm</h1>
+                <button id="back-button" class="mb-6 bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition duration-200">
+                    ← Về trang Kết quả
+                </button>
+            `;
+
+            questions.forEach((q, index) => {
+                const isAnsweredCorrectly = q.selectedAnswerOriginalIndex !== undefined && q.selectedAnswerOriginalIndex === q.correctIndex;
+                const statusClass = isAnsweredCorrectly ? 'bg-green-50 border-green-400' : (q.selectedAnswerOriginalIndex !== undefined ? 'bg-red-50 border-red-400' : 'bg-yellow-50 border-yellow-400');
+                
+                reviewHTML += `
+                    <div class="question-card p-6 rounded-xl my-4 border ${statusClass}">
+                        <!-- CHÈN BẢNG DỮ LIỆU NẾU CÓ -->
+                        ${q.dataTableHTML ? `<div id="data-table-container" class="mb-4">${q.dataTableHTML}</div>` : ''}
+                        
+                        <p class="text-lg font-bold text-gray-800 mb-4">Câu ${index + 1}: ${q.question}</p>
+                        
+                        <div class="space-y-2 text-sm">
+                            ${q.shuffledOptions.map((option, optIndex) => {
+                                let optionClass = 'p-2 rounded';
+                                const prefix = String.fromCharCode(65 + optIndex);
+
+                                // Kiểm tra đây là đáp án đúng
+                                const isCorrectOption = option.originalIndex === q.correctIndex;
+                                // Kiểm tra đây là đáp án người dùng đã chọn
+                                const isSelectedOption = q.selectedAnswerIndex === optIndex;
+
+                                if (isCorrectOption) {
+                                    optionClass += ' bg-green-200 font-semibold text-green-800';
+                                    return `<p class="${optionClass}"><span class="font-bold mr-2">${prefix}.</span> ${option.text} <span class="text-green-700"><strong>(ĐÚNG)</strong></span></p>`; // SỬA: Dùng <strong>
+                                } else if (isSelectedOption) {
+                                    optionClass += ' bg-red-200 font-semibold text-red-800';
+                                    return `<p class="${optionClass}"><span class="font-bold mr-2">${prefix}.</span> ${option.text} <span class="text-red-700"><strong>(BẠN CHỌN SAI)</strong></span></p>`; // SỬA: Dùng <strong>
+                                } else {
+                                    return `<p class="${optionClass}"><span class="font-bold mr-2">${prefix}.</span> ${option.text}</p>`;
+                                }
+                            }).join('')}
+                        </div>
+                        
+                        <div class="mt-4 p-3 bg-gray-100 rounded-lg">
+                            <p class="font-bold text-gray-700">Giải thích:</p>
+                            <p class="text-sm text-gray-600">${q.rationale}</p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = reviewHTML;
+            document.getElementById('back-button').addEventListener('click', renderResultScreen);
+
+            // Gọi MathJax để render tất cả công thức trên màn hình xem lại
+            setTimeout(() => {
+                 if (window.MathJax) {
+                     window.MathJax.typesetPromise();
+                 }
+            }, 50);
+        }
+
+        // --- KHỞI CHẠY LẦN ĐẦU ---
+        window.onload = startGame;
+
+    </script>
+</body>
+</html>
